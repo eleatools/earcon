@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 
 use crate::{Layer, Recipe, Sound, Wave};
 
-const MAX_SECONDS: f32 = 10.0;
+pub(crate) const MAX_SECONDS: f32 = 10.0;
 /// Highest frequency a layer can ask for, about the limit of hearing.
 const MAX_FREQ: f32 = 20_000.0;
 /// Shortest fade-in, in milliseconds. Anything shorter is an audible pop.
@@ -64,7 +64,7 @@ fn sanitize(layer: &Layer) -> Layer {
     }
 }
 
-fn finite(value: f32, min: f32, max: f32) -> f32 {
+pub(crate) fn finite(value: f32, min: f32, max: f32) -> f32 {
     if value.is_nan() {
         min
     } else {

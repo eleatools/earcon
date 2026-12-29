@@ -187,3 +187,54 @@ fn ring_adds_overtones() {
     assert_ne!(render(plain), render(plain.ring(1.4, 1.0)));
     assert_eq!(render(plain), render(plain.ring(1.4, 0.0)));
 }
+
+#[test]
+fn then_joins_sounds_end_to_end() {
+    let (a, b) = (
+        Theme::hud().render(Event::Start),
+        Theme::soft().render(Event::Success),
+    );
+    let joined = a.then(&b);
+    assert_eq!(joined.samples(), [a.samples(), b.samples()].concat());
+}
+
+#[test]
+fn mix_adds_sounds_without_clipping() {
+    let (a, b) = (
+        Theme::soft().render(Event::Info),
+        Theme::soft().render(Event::Complete),
+    );
+    let mixed = a.mix(&b);
+    assert_eq!(mixed, b.mix(&a));
+    assert_eq!(mixed.duration(), a.duration().max(b.duration()));
+    assert_eq!(mixed.samples()[1000], a.samples()[1000] + b.samples()[1000]);
+
+    let loud = Theme::crisp().render(Event::Danger);
+    let stacked = loud.mix(&loud).mix(&loud);
+    assert!((0.99..=1.0).contains(&peak(stacked.samples())));
+}
+
+#[test]
+fn repeat_and_pad_control_length() {
+    let sound = Theme::retro().render(Event::Click);
+    let padded = sound.pad(100.0);
+    assert_eq!(padded.samples().len(), sound.samples().len() + 4_800);
+    assert_eq!(padded.repeat(3), padded.then(&padded).then(&padded));
+    assert!(sound.repeat(0).samples().is_empty());
+    for bad in [f32::NAN, f32::NEG_INFINITY, -5.0] {
+        assert_eq!(sound.pad(bad), sound);
+    }
+    assert!(sound.pad(f32::INFINITY).duration().as_secs() <= 10);
+}
+
+#[test]
+fn combining_keeps_pitch_and_length_across_sample_rates() {
+    let tone = Recipe::new().layer(Layer::new(Wave::Sine, 1000.0).hold(990.0).decay(8.0));
+    let empty = Recipe::new().render_at(48_000);
+    for rate in [22_050, 44_100, 96_000] {
+        let converted = empty.then(&tone.render_at(rate));
+        assert_eq!(converted.sample_rate(), 48_000);
+        assert!(converted.samples().len().abs_diff(48_000) <= 5);
+        assert!(cycles(converted.samples()).abs_diff(1000) <= 3);
+    }
+}

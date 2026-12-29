@@ -64,6 +64,31 @@ A layer can also glide in `steps`, `pulse` on and off, or `ring` like metal.
 
 Loudness is evened out when rendering. Use `Recipe::level` to make a sound quieter.
 
+## Combine sounds
+
+Rendered sounds can be joined, layered and repeated, even across themes. `pad` adds a gap, in milliseconds.
+
+```rust
+use earcon::{Event, Theme};
+
+let start = Theme::hud().render(Event::Start);
+let success = Theme::soft().render(Event::Success);
+
+let sequence = start.pad(80.0).then(&success);
+let together = start.mix(&success);
+let three_times = success.pad(100.0).repeat(3);
+```
+
+A recipe can also be shifted in pitch, for example to make a tick that rises with a progress bar:
+
+```rust
+use earcon::{Event, Theme};
+
+let progress = 0.4; // from 0 to 1
+let octave = 1200.0; // in cents
+let tick = Theme::crisp().recipe(Event::Select).clone().transpose(progress * octave).render();
+```
+
 ## Preview
 
 ```sh

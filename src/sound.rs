@@ -1,6 +1,24 @@
-use std::time::Duration;
+use std::{borrow::Cow, time::Duration};
+
+use crate::synth::{MAX_SECONDS, finite};
 
 /// Rendered mono audio.
+///
+/// Sounds can be combined, whichever event or theme they come from:
+///
+/// ```
+/// use earcon::{Event, Theme};
+///
+/// let start = Theme::hud().render(Event::Start);
+/// let success = Theme::soft().render(Event::Success);
+///
+/// let sequence = start.pad(80.0).then(&success);
+/// let together = start.mix(&success);
+/// let three_times = success.pad(100.0).repeat(3);
+/// ```
+///
+/// When two sounds have different sample rates, the result has the rate of the
+/// first one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sound {
     pub(crate) samples: Vec<f32>,
@@ -21,6 +39,70 @@ impl Sound {
     /// Length of the sound.
     pub fn duration(&self) -> Duration {
         Duration::from_secs_f64(self.samples.len() as f64 / f64::from(self.sample_rate))
+    }
+
+    /// This sound followed by another.
+    #[must_use]
+    pub fn then(&self, next: &Sound) -> Sound {
+        let mut samples = self.samples.clone();
+        samples.extend_from_slice(&next.resampled(self.sample_rate));
+        Sound { samples, ..*self }
+    }
+
+    /// Both sounds at once, starting together. The result is made quieter if it
+    /// would otherwise clip.
+    #[must_use]
+    pub fn mix(&self, other: &Sound) -> Sound {
+        let other = other.resampled(self.sample_rate);
+        let mut samples = self.samples.clone();
+        samples.resize(samples.len().max(other.len()), 0.0);
+        for (sample, added) in samples.iter_mut().zip(other.iter()) {
+            *sample += added;
+        }
+        let peak = samples.iter().fold(1.0_f32, |max, s| max.max(s.abs()));
+        for sample in &mut samples {
+            *sample /= peak;
+        }
+        Sound { samples, ..*self }
+    }
+
+    /// This sound played `count` times in a row. Zero gives an empty sound.
+    #[must_use]
+    pub fn repeat(&self, count: usize) -> Sound {
+        Sound {
+            samples: self.samples.repeat(count),
+            ..*self
+        }
+    }
+
+    /// Adds silence to the end, in milliseconds, up to 10 seconds. Use it to
+    /// leave a gap before [`then`](Self::then) or between each
+    /// [`repeat`](Self::repeat).
+    #[must_use]
+    pub fn pad(&self, ms: f32) -> Sound {
+        let seconds = finite(ms / 1000.0, 0.0, MAX_SECONDS);
+        let mut samples = self.samples.clone();
+        let silence = (seconds * self.sample_rate as f32).round() as usize;
+        samples.resize(samples.len() + silence, 0.0);
+        Sound { samples, ..*self }
+    }
+
+    /// The samples at another rate, by linear interpolation.
+    fn resampled(&self, rate: u32) -> Cow<'_, [f32]> {
+        if rate == self.sample_rate {
+            return Cow::Borrowed(&self.samples);
+        }
+        let step = f64::from(self.sample_rate) / f64::from(rate);
+        let count = (self.samples.len() as f64 / step).round() as usize;
+        let at = |i: usize| self.samples.get(i).copied().unwrap_or(0.0);
+        (0..count)
+            .map(|i| {
+                let position = i as f64 * step;
+                let index = position as usize;
+                let part = position.fract() as f32;
+                at(index) * (1.0 - part) + at(index + 1) * part
+            })
+            .collect()
     }
 
     /// Encodes the sound as a 16-bit mono WAV file.
