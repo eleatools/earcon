@@ -3,6 +3,9 @@ use std::{fmt, str::FromStr};
 macro_rules! events {
     ($($(#[$doc:meta])* $variant:ident => $name:literal),+ $(,)?) => {
         /// Something that happened in an application.
+        ///
+        /// New events may be added, so a `match` on this needs a fallback arm.
+        #[non_exhaustive]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum Event { $($(#[$doc])* $variant),+ }
 
@@ -43,12 +46,18 @@ events! {
     Select => "select",
     /// An item was deleted.
     Delete => "delete",
+    /// An action is not available, such as a disabled button.
+    Denied => "denied",
     /// A general notification.
     Notification => "notification",
     /// A message arrived.
     Message => "message",
+    /// A message was sent.
+    Send => "send",
     /// A task or recording started.
     Start => "start",
+    /// A recording or running task was ended on purpose.
+    Stop => "stop",
     /// A longer task finished.
     Complete => "complete",
     /// A task was cancelled.

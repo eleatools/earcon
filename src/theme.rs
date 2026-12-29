@@ -149,6 +149,17 @@ fn soft(event: Event) -> Recipe {
             .layer(slide(Sine, 79.0, 86.0).at(85.0).attack(4.0).decay(170.0))
             .level(0.8),
         Event::Start => play(&[(67.0, 0.0), (74.0, 100.0)], bell(260.0)).level(0.75),
+        Event::Denied => play(&[(62.0, 0.0), (62.0, 80.0)], bell(65.0)).level(0.6),
+        Event::Send => Recipe::new()
+            .layer(slide(Sine, 72.0, 89.0).attack(6.0).hold(30.0).decay(130.0))
+            .layer(
+                slide(Noise, 96.0, 113.0)
+                    .attack(30.0)
+                    .decay(120.0)
+                    .gain(0.25),
+            )
+            .level(0.7),
+        Event::Stop => play(&[(74.0, 0.0), (67.0, 100.0)], bell(260.0)).level(0.75),
         Event::Complete => play(
             &[(67.0, 0.0), (72.0, 65.0), (76.0, 130.0), (84.0, 195.0)],
             bell(400.0),
@@ -230,6 +241,23 @@ fn crisp(event: Event) -> Recipe {
             .layer(slide(Triangle, 74.0, 86.0).at(80.0).attack(1.0).decay(80.0))
             .level(0.8),
         Event::Start => play(&[(72.0, 0.0), (79.0, 80.0)], tap(90.0)).level(0.7),
+        Event::Denied => play(&[(58.0, 0.0), (58.0, 65.0)], tap(35.0)).level(0.6),
+        Event::Send => Recipe::new()
+            .layer(
+                slide(Triangle, 77.0, 93.0)
+                    .attack(1.0)
+                    .hold(20.0)
+                    .decay(70.0),
+            )
+            .layer(
+                Layer::new(Noise, 2000.0)
+                    .glide(6000.0)
+                    .attack(15.0)
+                    .decay(80.0)
+                    .gain(0.5),
+            )
+            .level(0.7),
+        Event::Stop => play(&[(79.0, 0.0), (72.0, 80.0)], tap(90.0)).level(0.7),
         Event::Complete => play(
             &[(79.0, 0.0), (83.0, 60.0), (86.0, 120.0), (91.0, 180.0)],
             tap(140.0),
@@ -331,6 +359,16 @@ fn retro(event: Event) -> Recipe {
         Event::Start => Recipe::new()
             .layer(
                 slide(Square, 60.0, 84.0)
+                    .attack(1.0)
+                    .hold(170.0)
+                    .decay(40.0),
+            )
+            .level(0.7),
+        Event::Denied => play(&[(50.0, 0.0), (50.0, 70.0)], beep(25.0)).level(0.6),
+        Event::Send => play(&[(79.0, 0.0), (86.0, 45.0), (91.0, 90.0)], beep(25.0)).level(0.7),
+        Event::Stop => Recipe::new()
+            .layer(
+                slide(Square, 84.0, 60.0)
                     .attack(1.0)
                     .hold(170.0)
                     .decay(40.0),
@@ -504,6 +542,30 @@ fn hud(event: Event) -> Recipe {
         Event::Start => {
             let recipe = add(new(), 0.0, [buzz(1400.0, 55.0, 190.0).glide(3300.0)]);
             add(recipe, 195.0, glass(100.0)(3300.0)).level(0.5)
+        }
+        Event::Denied => {
+            let thud = buzz(900.0, 0.0, 45.0).ring(1.41, 1.2);
+            add(add(new(), 0.0, [thud]), 70.0, [thud]).level(0.5)
+        }
+        // One clear note, then four short ones that rise and fade.
+        Event::Send => {
+            let recipe = add(new(), 0.0, glass(45.0)(3300.0));
+            [(3900.0, 0.7), (4700.0, 0.5), (5600.0, 0.35), (6700.0, 0.2)]
+                .iter()
+                .enumerate()
+                .fold(recipe, |recipe, (i, &(freq, gain))| {
+                    add(
+                        recipe,
+                        50.0 + i as f32 * 24.0,
+                        [run(freq, freq, 0, 18.0).gain(gain)],
+                    )
+                })
+                .level(0.5)
+        }
+        // A short note, then a buzz that falls away from its pitch.
+        Event::Stop => {
+            let recipe = add(new(), 0.0, glass(60.0)(3300.0));
+            add(recipe, 65.0, [buzz(3300.0, 55.0, 190.0).glide(1400.0)]).level(0.5)
         }
         Event::Complete => {
             let recipe = add(new(), 0.0, [run(1800.0, 3600.0, 5, 85.0).gain(0.7)]);

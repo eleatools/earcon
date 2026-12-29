@@ -5,10 +5,11 @@ edition = "2024"
 rust-version = "1.85"
 description = "Short notification and UI sounds, synthesized from code, in swappable themes"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/eleatools/earcon"
 readme = "README.md"
 keywords = ["audio", "sound", "ui", "notification", "synthesis"]
 categories = ["multimedia::audio"]
 
 [lints.rust]
 unsafe_code = "forbid"
-missing_docs = "warn"
+missing_docs = "deny"

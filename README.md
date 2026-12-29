@@ -43,8 +43,10 @@ Rendering the same event always gives the same samples, so an app can render its
 ## Events
 
 - **Status:** `Info`, `Success`, `Warning`, `Error`, `Danger`
-- **Interaction:** `Click`, `ToggleOn`, `ToggleOff`, `Open`, `Close`, `Select`, `Delete`
-- **Activity:** `Notification`, `Message`, `Start`, `Complete`, `Cancel`, `Connect`, `Disconnect`, `Reminder`
+- **Interaction:** `Click`, `ToggleOn`, `ToggleOff`, `Open`, `Close`, `Select`, `Delete`, `Denied`
+- **Activity:** `Notification`, `Message`, `Send`, `Start`, `Stop`, `Complete`, `Cancel`, `Connect`, `Disconnect`, `Reminder`
+
+New events may be added, so a `match` on `Event` needs a fallback arm.
 
 ## Your own sounds
 
