@@ -1,0 +1,189 @@
+//! Checks on the public API and on every built-in sound.
+
+use earcon::{Event, Layer, Recipe, Theme, Wave};
+
+fn themes() -> impl Iterator<Item = (&'static str, Theme)> {
+    Theme::NAMES
+        .iter()
+        .map(|name| (*name, name.parse().unwrap()))
+}
+
+fn peak(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0, |max, s| s.abs().max(max))
+}
+
+#[test]
+fn built_in_sounds_are_short_audible_and_clean() {
+    for (name, theme) in themes() {
+        for &event in Event::ALL {
+            let sound = theme.render(event);
+            let s = sound.samples();
+            let ms = sound.duration().as_millis();
+            let limit = if matches!(event, Event::Click | Event::Select) {
+                90
+            } else {
+                650
+            };
+            assert!((10..=limit).contains(&ms), "{name}/{event} lasts {ms} ms");
+            assert!(
+                (0.05..=0.61).contains(&peak(s)),
+                "{name}/{event} peaks at {}",
+                peak(s)
+            );
+            // A jump at either end is heard as a pop.
+            assert!(
+                s[0].abs() < 0.02 && s[s.len() - 1].abs() < 0.02,
+                "{name}/{event} pops"
+            );
+            let mean = s.iter().sum::<f32>() / s.len() as f32;
+            assert!(
+                mean.abs() < 0.02,
+                "{name}/{event} has a DC offset of {mean}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_sound_is_different() {
+    let all: Vec<_> = themes()
+        .flat_map(|(name, theme)| Event::ALL.iter().map(move |&e| (name, e, theme.render(e))))
+        .collect();
+    for (i, a) in all.iter().enumerate() {
+        for b in &all[i + 1..] {
+            assert!(a.2 != b.2, "{}/{} equals {}/{}", a.0, a.1, b.0, b.1);
+        }
+    }
+}
+
+#[test]
+fn rendering_is_repeatable() {
+    assert_eq!(
+        Theme::crisp().render(Event::Open),
+        Theme::crisp().render(Event::Open)
+    );
+}
+
+#[test]
+fn names_round_trip() {
+    for &event in Event::ALL {
+        assert_eq!(event.name().parse(), Ok(event));
+    }
+    assert!("nope".parse::<Event>().is_err());
+    assert!("nope".parse::<Theme>().is_err());
+}
+
+#[test]
+fn an_override_changes_only_its_event() {
+    let recipe = Recipe::new().layer(Layer::new(Wave::Sine, 500.0));
+    let theme = Theme::soft().with(Event::Error, recipe.clone());
+    assert_eq!(theme.recipe(Event::Error), &recipe);
+    assert_eq!(theme.recipe(Event::Info), Theme::soft().recipe(Event::Info));
+}
+
+#[test]
+fn tones_have_the_requested_pitch() {
+    for wave in [Wave::Sine, Wave::Triangle, Wave::Square] {
+        let sound = Recipe::new()
+            .layer(Layer::new(wave, 1000.0).hold(990.0).decay(8.0))
+            .render();
+        let rising = sound
+            .samples()
+            .windows(2)
+            .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
+            .count();
+        assert!((995..=1003).contains(&rising), "{wave:?}: {rising} cycles");
+    }
+}
+
+#[test]
+fn bad_recipes_stay_harmless() {
+    assert!(Recipe::new().render().samples().is_empty());
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0, 0.0, 1e30] {
+        for wave in [Wave::Sine, Wave::Triangle, Wave::Square, Wave::Noise] {
+            let layer = Layer::new(wave, bad)
+                .glide(bad)
+                .attack(bad)
+                .hold(bad)
+                .decay(bad)
+                .gain(bad)
+                .pulse(bad)
+                .ring(bad, bad)
+                .steps(u32::MAX);
+            for rate in [0, 8_000, 48_000] {
+                let sound = Recipe::new()
+                    .layer(layer)
+                    .layer(Layer::new(wave, 440.0))
+                    .level(bad)
+                    .render_at(rate);
+                assert!(
+                    sound.samples().iter().all(|s| s.abs() <= 0.61),
+                    "{wave:?} with {bad}"
+                );
+                assert!(sound.duration().as_secs() <= 10);
+            }
+        }
+    }
+}
+
+#[test]
+fn wav_header_matches_the_data() {
+    let sound = Theme::soft().render(Event::Info);
+    let wav = sound.to_wav();
+    let u32_at = |i: usize| u32::from_le_bytes(wav[i..i + 4].try_into().unwrap()) as usize;
+    assert_eq!(
+        (&wav[..4], &wav[8..16], &wav[36..40]),
+        (&b"RIFF"[..], &b"WAVEfmt "[..], &b"data"[..])
+    );
+    assert_eq!(u32_at(4), wav.len() - 8);
+    assert_eq!(u32_at(24), 48_000);
+    assert_eq!(u32_at(40), sound.samples().len() * 2);
+    assert_eq!(wav.len(), 44 + sound.samples().len() * 2);
+}
+
+/// Upward zero crossings in part of a one-second sound.
+fn cycles(samples: &[f32]) -> usize {
+    samples
+        .windows(2)
+        .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
+        .count()
+}
+
+#[test]
+fn steps_hold_each_pitch() {
+    let layer = Layer::new(Wave::Sine, 1000.0)
+        .glide(4000.0)
+        .steps(3)
+        .hold(990.0)
+        .decay(8.0);
+    let sound = Recipe::new().layer(layer).render();
+    // Three equal parts at 1000, 2000 and 4000 Hz, each measured for 0.25 s.
+    for (start, expected) in [(2_000, 250), (18_000, 500), (34_000, 1000)] {
+        let found = cycles(&sound.samples()[start..start + 12_000]);
+        assert!(
+            found.abs_diff(expected) <= 3,
+            "{found} cycles, expected {expected}"
+        );
+    }
+}
+
+#[test]
+fn pulse_switches_the_sound_off_and_on() {
+    let layer = Layer::new(Wave::Sine, 2000.0)
+        .pulse(50.0)
+        .hold(990.0)
+        .decay(8.0);
+    let sound = Recipe::new().layer(layer).render();
+    // One pulse lasts 960 samples: loud at its start, silent in its middle.
+    let part = |from: usize| peak(&sound.samples()[from..from + 100]);
+    assert!(part(9_600) > 0.1);
+    assert!(part(9_600 + 430) < 0.001);
+}
+
+#[test]
+fn ring_adds_overtones() {
+    let plain = Layer::new(Wave::Sine, 1000.0);
+    let render = |layer| Recipe::new().layer(layer).render();
+    assert_ne!(render(plain), render(plain.ring(1.4, 1.0)));
+    assert_eq!(render(plain), render(plain.ring(1.4, 0.0)));
+}

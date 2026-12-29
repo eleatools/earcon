@@ -1,0 +1,77 @@
+# earcon
+
+Short notification and UI sounds for Rust apps, synthesized from code. No audio files and no dependencies.
+
+Your app names an event, and a theme decides how it sounds.
+
+```rust
+use earcon::{Event, Theme};
+
+let sound = Theme::soft().render(Event::Success);
+let samples: &[f32] = sound.samples(); // mono, 48 kHz
+let wav: Vec<u8> = sound.to_wav();
+```
+
+## Play sounds
+
+earcon makes the sounds and leaves playing them to your app, so that it works with any audio library. Every sound is available as samples or as a WAV file in memory. With [rodio](https://crates.io/crates/rodio), for example:
+
+```rust,ignore
+use std::num::NonZero;
+
+use earcon::{Event, Theme};
+use rodio::{DeviceSinkBuilder, buffer::SamplesBuffer};
+
+// Keep the device alive for as long as sounds should play.
+let device = DeviceSinkBuilder::open_default_sink()?;
+
+let sound = Theme::soft().render(Event::Success);
+let rate = NonZero::new(sound.sample_rate()).unwrap();
+let mono = NonZero::new(1).unwrap();
+device.mixer().add(SamplesBuffer::new(mono, rate, sound.samples()));
+```
+
+Rendering the same event always gives the same samples, so an app can render its sounds once and reuse them.
+
+## Themes
+
+- `soft`: round, chimey bells
+- `crisp`: short, dry and minimal
+- `retro`: square-wave beeps
+- `hud`: high, sharp blips and buzzes
+
+## Events
+
+- **Status:** `Info`, `Success`, `Warning`, `Error`, `Danger`
+- **Interaction:** `Click`, `ToggleOn`, `ToggleOff`, `Open`, `Close`, `Select`, `Delete`
+- **Activity:** `Notification`, `Message`, `Start`, `Complete`, `Cancel`, `Connect`, `Disconnect`, `Reminder`
+
+## Your own sounds
+
+Stack layers into a recipe, then use it in a theme or render it directly. Times are in milliseconds.
+
+```rust
+use earcon::{Event, Layer, Recipe, Theme, Wave};
+
+let recipe = Recipe::new()
+    .layer(Layer::new(Wave::Sine, 660.0).decay(120.0))
+    .layer(Layer::new(Wave::Sine, 440.0).at(100.0).decay(250.0));
+
+let theme = Theme::soft().with(Event::Error, recipe);
+```
+
+A layer can also glide in `steps`, `pulse` on and off, or `ring` like metal.
+
+Loudness is evened out when rendering. Use `Recipe::level` to make a sound quieter.
+
+## Preview
+
+```sh
+cargo run --example preview soft            # every sound in one theme
+cargo run --example preview all success     # one event in every theme
+cargo run --example preview -- --export wav # write WAV files
+```
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
