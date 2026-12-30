@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `transpose`, `stretch` and `brighten` on `Theme`, to adjust all its sounds together
+- `stretch` and `brighten` on `Recipe`
+
 ## 0.1.0 - 2026-12-30
 
 First release.

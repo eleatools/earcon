@@ -51,6 +51,46 @@ impl Theme {
         self
     }
 
+    /// Shifts every sound by the same interval, in cents. See
+    /// [`Recipe::transpose`].
+    ///
+    /// This and the other adjustments change the recipes the theme holds at that
+    /// moment, including your own:
+    ///
+    /// ```
+    /// use earcon::{Event, Layer, Recipe, Theme, Wave};
+    ///
+    /// let mine = Recipe::new().layer(Layer::new(Wave::Sine, 440.0));
+    /// let theme = Theme::soft()
+    ///     .with(Event::Error, mine)
+    ///     .transpose(-300.0)
+    ///     .stretch(1.2)
+    ///     .brighten(0.4);
+    /// # theme.render(Event::Error);
+    /// ```
+    #[must_use]
+    pub fn transpose(self, cents: f32) -> Self {
+        self.map(|recipe| recipe.transpose(cents))
+    }
+
+    /// Makes every sound longer or shorter. See [`Recipe::stretch`].
+    #[must_use]
+    pub fn stretch(self, factor: f32) -> Self {
+        self.map(|recipe| recipe.stretch(factor))
+    }
+
+    /// Makes every sound brighter or darker. See [`Recipe::brighten`].
+    #[must_use]
+    pub fn brighten(self, amount: f32) -> Self {
+        self.map(|recipe| recipe.brighten(amount))
+    }
+
+    fn map(self, change: impl FnMut(Recipe) -> Recipe) -> Self {
+        Self {
+            recipes: self.recipes.into_iter().map(change).collect(),
+        }
+    }
+
     /// The recipe for an event, for example to tweak it.
     pub fn recipe(&self, event: Event) -> &Recipe {
         &self.recipes[event as usize]

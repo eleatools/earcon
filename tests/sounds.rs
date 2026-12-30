@@ -296,11 +296,100 @@ fn random_recipes_render_safely() {
                 .gain(value(2.0));
             recipe = recipe.layer(layer);
         }
-        let recipe = recipe.level(value(1.0)).transpose(value(2_400.0));
+        let recipe = recipe
+            .level(value(1.0))
+            .transpose(value(2_400.0))
+            .brighten(value(1.0));
         let sound = recipe.render_at(value(96_000.0) as u32);
         let combined = sound.pad(value(50.0).min(50.0)).then(&sound).mix(&sound);
         for sample in sound.samples().iter().chain(combined.samples()) {
             assert!(sample.abs() <= 1.0, "{sample} from {recipe:?}");
+        }
+    }
+}
+
+#[test]
+fn adjustments_reach_every_sound_in_a_theme() {
+    let mine = Recipe::new().layer(Layer::new(Wave::Sine, 500.0));
+    let theme = Theme::hud().with(Event::Info, mine);
+    let adjusted = theme.clone().transpose(-300.0).stretch(1.5).brighten(0.5);
+    for &event in Event::ALL {
+        let expected = theme
+            .recipe(event)
+            .clone()
+            .transpose(-300.0)
+            .stretch(1.5)
+            .brighten(0.5);
+        assert_eq!(adjusted.recipe(event), &expected);
+        let ratio = adjusted.render(event).duration().as_secs_f64()
+            / theme.render(event).duration().as_secs_f64();
+        assert!(
+            (1.49..=1.51).contains(&ratio),
+            "{event} is {ratio} times as long"
+        );
+    }
+}
+
+#[test]
+fn neutral_adjustments_change_nothing() {
+    let theme = Theme::soft();
+    assert_eq!(
+        theme.clone().transpose(0.0).stretch(1.0).brighten(0.0),
+        theme
+    );
+}
+
+#[test]
+fn brightness_shifts_the_balance_between_low_and_high() {
+    let low = Layer::new(Wave::Sine, 300.0).hold(400.0);
+    let high = Layer::new(Wave::Sine, 5_000.0).hold(400.0);
+    // More high frequencies give more change from sample to sample.
+    let sharpness = |amount| {
+        let sound = Recipe::new()
+            .layer(low)
+            .layer(high)
+            .brighten(amount)
+            .render();
+        let s = sound.samples();
+        let change: f32 = s.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum();
+        change / s.iter().map(|v| v * v).sum::<f32>()
+    };
+    let steps = [-5.0, -1.0, -0.5, 0.0, 0.5, 1.0, 5.0].map(sharpness);
+    assert!(
+        steps[1..6].windows(2).all(|w| w[1] > w[0] * 1.05),
+        "{steps:?}"
+    );
+    // Values outside the range count as its ends.
+    assert_eq!((steps[0], steps[6]), (steps[1], steps[5]));
+}
+
+#[test]
+fn adjusted_themes_stay_audible_and_clean() {
+    for (name, theme) in themes() {
+        for (cents, factor, amount) in [
+            (-1200.0, 0.5, -1.0),
+            (1200.0, 0.5, 1.0),
+            (-1200.0, 2.0, 1.0),
+            (1200.0, 2.0, -1.0),
+        ] {
+            let theme = theme
+                .clone()
+                .transpose(cents)
+                .stretch(factor)
+                .brighten(amount);
+            for &event in Event::ALL {
+                let sound = theme.render(event);
+                let s = sound.samples();
+                assert!(
+                    (0.03..=0.61).contains(&peak(s)),
+                    "{name}/{event} peaks at {}",
+                    peak(s)
+                );
+                assert!(
+                    s[0].abs() < 0.05 && s[s.len() - 1].abs() < 0.02,
+                    "{name}/{event} pops"
+                );
+            }
         }
     }
 }

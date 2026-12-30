@@ -1,5 +1,7 @@
 # earcon
 
+[![Version on crates.io](https://img.shields.io/crates/v/earcon)](https://crates.io/crates/earcon) [![Documentation](https://img.shields.io/docsrs/earcon)](https://docs.rs/earcon)
+
 Short notification and UI sounds for Rust apps, synthesized from code. No audio files and no dependencies.
 
 ```sh
@@ -69,6 +71,21 @@ let theme = Theme::soft().with(Event::Error, recipe);
 A layer can also glide in `steps`, `pulse` on and off, or `ring` like metal.
 
 Loudness is evened out when rendering. Use `Recipe::level` to make a sound quieter.
+
+## Adjust a theme
+
+Three controls change every sound in a theme together, your own recipes included, so that they keep matching:
+
+```rust
+use earcon::Theme;
+
+let theme = Theme::soft()
+    .transpose(-300.0) // pitch, in cents: 100 is a semitone
+    .stretch(1.2)      // length: 1 leaves it as it is
+    .brighten(0.4);    // from -1 (darker) to 1 (brighter)
+```
+
+A single recipe has the same three methods.
 
 ## Combine sounds
 

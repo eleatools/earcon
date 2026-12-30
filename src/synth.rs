@@ -22,6 +22,10 @@ const NYQUIST_MARGIN: f32 = 0.95;
 const LOUDNESS_WINDOW: f32 = 0.05;
 /// Frequencies below this count less towards loudness.
 const LOUDNESS_HIGH_PASS: f32 = 400.0;
+/// Frequency, in hertz, that brightness tilts the sound around.
+const TILT_PIVOT: f32 = 1_200.0;
+/// Change in decibels on each side of the pivot at full brightness.
+const TILT_RANGE: f32 = 12.0;
 /// Loudness of a level 1.0 sound: RMS of its loudest window.
 const TARGET_RMS: f32 = 0.16;
 /// Short clicks hit this ceiling before they reach the target loudness.
@@ -39,6 +43,7 @@ pub(crate) fn render(recipe: &Recipe, sample_rate: u32) -> Sound {
     for (index, layer) in layers.iter().enumerate() {
         add_layer(&mut samples, layer, rate, index as u32);
     }
+    tilt(&mut samples, rate, finite(recipe.brightness, -1.0, 1.0));
     if seconds > MAX_SECONDS {
         fade_out(&mut samples, (CUT_FADE * rate) as usize);
     }
@@ -72,7 +77,7 @@ fn sanitize(layer: &Layer) -> Layer {
 
 pub(crate) fn finite(value: f32, min: f32, max: f32) -> f32 {
     if value.is_nan() {
-        min
+        min.max(0.0)
     } else {
         value.clamp(min, max)
     }
@@ -216,6 +221,21 @@ impl Noise {
         self.band = 2.0 * band - self.band;
         self.low = 2.0 * low - self.low;
         band
+    }
+}
+
+/// Splits the sound in two at the pivot, then raises one part and lowers the
+/// other by the same amount.
+fn tilt(samples: &mut [f32], rate: f32, amount: f32) {
+    if amount == 0.0 {
+        return;
+    }
+    let gain = 10.0_f32.powf(amount * TILT_RANGE / 20.0);
+    let smoothing = 1.0 - (-TAU * TILT_PIVOT / rate).exp();
+    let mut low = 0.0;
+    for sample in samples {
+        low += smoothing * (*sample - low);
+        *sample = low / gain + (*sample - low) * gain;
     }
 }
 

@@ -121,6 +121,7 @@ impl Layer {
 pub struct Recipe {
     pub(crate) layers: Vec<Layer>,
     pub(crate) level: f32,
+    pub(crate) brightness: f32,
 }
 
 impl Default for Recipe {
@@ -128,6 +129,7 @@ impl Default for Recipe {
         Self {
             layers: Vec::new(),
             level: 1.0,
+            brightness: 0.0,
         }
     }
 }
@@ -161,6 +163,27 @@ impl Recipe {
             layer.freq *= ratio;
             layer.freq_end *= ratio;
         }
+        self
+    }
+
+    /// Makes the recipe longer or shorter: 2 doubles its length and 0.5 halves
+    /// it. Pitch and pulse speed stay the same.
+    #[must_use]
+    pub fn stretch(mut self, factor: f32) -> Self {
+        for layer in &mut self.layers {
+            layer.start *= factor;
+            layer.attack *= factor;
+            layer.hold *= factor;
+            layer.decay *= factor;
+        }
+        self
+    }
+
+    /// Brings out the high part of the sound (above 0) or the low part (below
+    /// 0), from -1 to 1. Loudness stays about the same. Repeated calls add up.
+    #[must_use]
+    pub fn brighten(mut self, amount: f32) -> Self {
+        self.brightness += amount;
         self
     }
 
