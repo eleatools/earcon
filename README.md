@@ -14,7 +14,7 @@ Or add it to `Cargo.toml` yourself:
 
 ```toml
 [dependencies]
-earcon = "0.2"
+earcon = "0.3"
 ```
 
 Your app names an event, and a theme decides how it sounds.

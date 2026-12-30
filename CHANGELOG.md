@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-30
 
 - `Sound::from_wav` and `Sound::from_samples`, to combine your own audio with other sounds
 - `Sound::level`, to match its loudness to theirs
