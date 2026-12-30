@@ -41,6 +41,23 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - run: cargo +stable package --locked
 
+  preview-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+      - run: cargo fmt --check
+        working-directory: site
+      - run: cargo clippy --release --locked --target wasm32-unknown-unknown -- -D warnings
+        working-directory: site
+      - run: site/build.sh
+      - run: node --check --input-type=module < site/app.js
+
   # The `rust-version` in Cargo.toml.
   minimum-rust:
     runs-on: ubuntu-latest
