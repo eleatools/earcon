@@ -1,4 +1,4 @@
-use crate::{SAMPLE_RATE, Sound, synth};
+use crate::{MAX_SAMPLE_RATE, MIN_SAMPLE_RATE, SAMPLE_RATE, Sound, synth};
 
 /// The raw material of a [`Layer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,6 +201,6 @@ impl Recipe {
     /// Rendering takes longer with more and longer layers, and allocates
     /// memory. Render ahead of time, not inside a real-time audio callback.
     pub fn render_at(&self, sample_rate: u32) -> Sound {
-        synth::render(self, sample_rate.clamp(8_000, 192_000))
+        synth::render(self, sample_rate.clamp(MIN_SAMPLE_RATE, MAX_SAMPLE_RATE))
     }
 }

@@ -111,6 +111,15 @@ let together = start.mix(&success);
 let three_times = success.pad(100.0).repeat(3);
 ```
 
+Your own audio can join in too, from a WAV file or from samples. `level` makes it about as loud as the other sounds:
+
+```rust,ignore
+use earcon::{Event, Sound, Theme};
+
+let chime = Sound::from_wav(include_bytes!("chime.wav"))?.level(0.8);
+let sound = chime.then(&Theme::soft().render(Event::Success));
+```
+
 A recipe can also be shifted in pitch, for example to make a tick that rises with a progress bar:
 
 ```rust

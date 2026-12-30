@@ -1,10 +1,14 @@
 use std::{borrow::Cow, time::Duration};
 
-use crate::synth::{MAX_SECONDS, finite};
+use crate::{
+    SoundError,
+    synth::{MAX_SECONDS, finite, normalize},
+    wav,
+};
 
 /// Longest sound, in seconds, that combining can make. It bounds memory use and
 /// keeps WAV files far below the format's 4 GB limit.
-const MAX_COMBINED_SECONDS: usize = 600;
+pub(crate) const MAX_COMBINED_SECONDS: usize = 600;
 
 /// Rendered mono audio.
 ///
@@ -30,6 +34,56 @@ pub struct Sound {
 }
 
 impl Sound {
+    /// Makes a sound from your own mono samples, to combine it with others.
+    ///
+    /// Samples outside -1 to 1 are limited to that range, and the sound is cut
+    /// off at 10 minutes.
+    ///
+    /// # Errors
+    ///
+    /// When the sample rate is outside 8,000-192,000 Hz.
+    pub fn from_samples(
+        samples: impl Into<Vec<f32>>,
+        sample_rate: u32,
+    ) -> Result<Sound, SoundError> {
+        wav::check_rate(sample_rate)?;
+        let mut sound = Sound {
+            samples: samples.into(),
+            sample_rate,
+        };
+        sound.samples.truncate(sound.max_len());
+        for sample in &mut sound.samples {
+            *sample = wav::clean(*sample);
+        }
+        Ok(sound)
+    }
+
+    /// Reads a WAV file, for example one included with `include_bytes!`.
+    ///
+    /// It can hold 8, 16, 24 or 32-bit whole numbers, or 32 or 64-bit floating
+    /// point. Channels are averaged into one. A file that was cut short gives
+    /// the part that is there, and the sound is cut off at 10 minutes.
+    ///
+    /// ```
+    /// use earcon::{Event, Sound, Theme};
+    ///
+    /// let file = Theme::retro().render(Event::Info).to_wav();
+    ///
+    /// let chime = Sound::from_wav(&file)?;
+    /// let sound = chime.then(&Theme::soft().render(Event::Success));
+    /// # assert!(!sound.samples().is_empty());
+    /// # Ok::<(), earcon::SoundError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// When the data is not a WAV file, is damaged, or uses an encoding or
+    /// sample rate that is not supported.
+    pub fn from_wav(bytes: &[u8]) -> Result<Sound, SoundError> {
+        let (samples, sample_rate) = wav::read(bytes)?;
+        Self::from_samples(samples, sample_rate)
+    }
+
     /// Mono samples between -1 and 1.
     pub fn samples(&self) -> &[f32] {
         &self.samples
@@ -43,6 +97,21 @@ impl Sound {
     /// Length of the sound.
     pub fn duration(&self) -> Duration {
         Duration::from_secs_f64(self.samples.len() as f64 / f64::from(self.sample_rate))
+    }
+
+    /// Sets the loudness, from 0 to 1, by the same rule as
+    /// [`Recipe::level`](crate::Recipe::level). Use it to make your own audio
+    /// about as loud as the sounds of a theme, which are mostly between 0.5 and
+    /// 1.
+    #[must_use]
+    pub fn level(&self, level: f32) -> Sound {
+        let mut samples = self.samples.clone();
+        normalize(
+            &mut samples,
+            self.sample_rate as f32,
+            finite(level, 0.0, 1.0),
+        );
+        Sound { samples, ..*self }
     }
 
     /// This sound followed by another.

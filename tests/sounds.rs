@@ -1,6 +1,6 @@
 //! Checks on the public API and on every built-in sound.
 
-use earcon::{Event, Layer, Recipe, Theme, Wave};
+use earcon::{Event, Layer, Recipe, Sound, SoundError, Theme, Wave};
 
 fn themes() -> impl Iterator<Item = (&'static str, Theme)> {
     Theme::NAMES
@@ -392,4 +392,184 @@ fn adjusted_themes_stay_audible_and_clean() {
             }
         }
     }
+}
+
+/// A WAV file with the given format fields and data.
+fn wav(format: u16, channels: u16, rate: u32, bits: u16, data: &[u8]) -> Vec<u8> {
+    let frame = channels.wrapping_mul(bits / 8);
+    let mut file = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0".to_vec();
+    file.extend(format.to_le_bytes());
+    file.extend(channels.to_le_bytes());
+    file.extend(rate.to_le_bytes());
+    file.extend(rate.wrapping_mul(u32::from(frame)).to_le_bytes());
+    file.extend(frame.to_le_bytes());
+    file.extend(bits.to_le_bytes());
+    file.extend(b"data");
+    file.extend((data.len() as u32).to_le_bytes());
+    file.extend(data);
+    file
+}
+
+#[test]
+fn from_wav_reads_what_to_wav_writes() {
+    for (_, theme) in themes() {
+        let file = theme.render(Event::Complete).to_wav();
+        assert_eq!(Sound::from_wav(&file).unwrap().to_wav(), file);
+    }
+}
+
+#[test]
+fn from_wav_reads_every_supported_encoding() {
+    let cases: [(u16, u16, Vec<u8>); 6] = [
+        (1, 8, vec![255, 128, 1]),
+        (
+            1,
+            16,
+            [i16::MAX, 0, -i16::MAX]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect(),
+        ),
+        (1, 24, vec![0xFF, 0xFF, 0x7F, 0, 0, 0, 0x01, 0, 0x80]),
+        (
+            1,
+            32,
+            [i32::MAX, 0, -i32::MAX]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect(),
+        ),
+        (
+            3,
+            32,
+            [1.0_f32, 0.0, -1.0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect(),
+        ),
+        (
+            3,
+            64,
+            [1.0_f64, 0.0, -1.0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect(),
+        ),
+    ];
+    for (format, bits, data) in cases {
+        let sound = Sound::from_wav(&wav(format, 1, 44_100, bits, &data)).unwrap();
+        assert_eq!(sound.sample_rate(), 44_100);
+        assert_eq!(
+            sound.samples(),
+            [1.0, 0.0, -1.0],
+            "format {format}, {bits} bits"
+        );
+    }
+}
+
+#[test]
+fn from_wav_averages_channels_and_skips_other_chunks() {
+    let stereo = wav(
+        3,
+        2,
+        48_000,
+        32,
+        &[0.5_f32, 0.25, -1.0, 1.0].map(f32::to_le_bytes).concat(),
+    );
+    assert_eq!(Sound::from_wav(&stereo).unwrap().samples(), [0.375, 0.0]);
+
+    // An unknown chunk of odd length, with its padding byte, before the format.
+    let mut extra = stereo[..12].to_vec();
+    extra.extend(b"LIST\x03\0\0\0abc\0");
+    extra.extend(&stereo[12..]);
+    assert_eq!(Sound::from_wav(&extra), Sound::from_wav(&stereo));
+}
+
+#[test]
+fn from_wav_explains_what_is_wrong() {
+    let good = wav(1, 1, 48_000, 16, &[0; 8]);
+    assert_eq!(Sound::from_wav(b""), Err(SoundError::NotWav));
+    assert_eq!(Sound::from_wav(b"ID3 an mp3 file"), Err(SoundError::NotWav));
+    assert_eq!(Sound::from_wav(&good[..36]), Err(SoundError::Damaged));
+    assert_eq!(
+        Sound::from_wav(&wav(1, 0, 48_000, 16, &[0; 8])),
+        Err(SoundError::Damaged)
+    );
+    assert_eq!(
+        Sound::from_wav(&wav(1, 1, 0, 16, &[0; 8])),
+        Err(SoundError::SampleRate(0))
+    );
+    let compressed = SoundError::Encoding { format: 2, bits: 4 };
+    assert_eq!(
+        Sound::from_wav(&wav(2, 1, 48_000, 4, &[0; 8])),
+        Err(compressed)
+    );
+}
+
+#[test]
+fn from_wav_survives_damaged_files() {
+    let good = wav(1, 2, 48_000, 24, &[7; 60]);
+    let check = |file: &[u8]| {
+        if let Ok(sound) = Sound::from_wav(file) {
+            assert!(sound.samples().iter().all(|s| s.abs() <= 1.0));
+            assert!(sound.samples().len() <= file.len());
+        }
+    };
+    for end in 0..good.len() {
+        check(&good[..end]);
+    }
+    for at in 0..good.len() {
+        for value in [0, 1, 3, 0x7F, 0x80, 0xFE, 0xFF] {
+            let mut file = good.clone();
+            file[at] = value;
+            check(&file);
+            // The largest possible number, wherever a field may start.
+            let end = (at + 4).min(file.len());
+            file[at..end].fill(0xFF);
+            check(&file);
+        }
+    }
+}
+
+#[test]
+fn from_samples_accepts_only_safe_audio() {
+    let odd = [0.5, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 3.0];
+    let sound = Sound::from_samples(odd, 48_000).unwrap();
+    assert_eq!(sound.samples(), [0.5, 0.0, 1.0, -1.0, 1.0]);
+    for rate in [0, 7_999, 192_001, u32::MAX] {
+        assert_eq!(
+            Sound::from_samples(odd, rate),
+            Err(SoundError::SampleRate(rate))
+        );
+    }
+    let long = Sound::from_samples(vec![0.0; 8_000 * 601], 8_000).unwrap();
+    assert_eq!(long.duration().as_secs(), 600);
+}
+
+#[test]
+fn level_matches_the_loudness_of_recipes() {
+    let tone = |gain: f32| {
+        let samples: Vec<f32> = (0..24_000).map(|i| (i as f32 * 0.1).sin() * gain).collect();
+        Sound::from_samples(samples, 48_000).unwrap()
+    };
+    // However loud the original, the result is the same.
+    let (quiet, loud) = (tone(0.01).level(0.8), tone(1.0).level(0.8));
+    assert!((peak(quiet.samples()) - peak(loud.samples())).abs() < 0.001);
+    assert!((peak(tone(1.0).level(0.4).samples()) * 2.0 - peak(loud.samples())).abs() < 0.001);
+
+    // A recipe's own level gives its own loudness back.
+    let recipe = Recipe::new()
+        .layer(Layer::new(Wave::Sine, 700.0))
+        .level(0.6);
+    let (rendered, releveled) = (
+        recipe.render(),
+        recipe.clone().level(1.0).render().level(0.6),
+    );
+    assert!((peak(rendered.samples()) - peak(releveled.samples())).abs() < 0.001);
+
+    for bad in [f32::NAN, -1.0, 0.0] {
+        assert_eq!(peak(loud.level(bad).samples()), 0.0);
+    }
+    assert_eq!(loud.level(f32::INFINITY), loud.level(1.0));
+    assert_eq!(peak(tone(0.0).level(1.0).samples()), 0.0);
 }

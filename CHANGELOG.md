@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `Sound::from_wav` and `Sound::from_samples`, to combine your own audio with other sounds
+- `Sound::level`, to match its loudness to theirs
+
 ## 0.2.0 - 2026-12-30
 
 - `transpose`, `stretch` and `brighten` on `Theme`, to adjust all its sounds together

@@ -246,7 +246,7 @@ fn fade_out(samples: &mut [f32], count: usize) {
 }
 
 /// Brings the sound to a common loudness, then applies its level.
-fn normalize(samples: &mut [f32], rate: f32, level: f32) {
+pub(crate) fn normalize(samples: &mut [f32], rate: f32, level: f32) {
     let peak = samples.iter().fold(0.0_f32, |max, s| max.max(s.abs()));
     if peak < 1e-6 {
         return;

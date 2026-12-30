@@ -19,14 +19,20 @@ mod recipe;
 mod sound;
 mod synth;
 mod theme;
+mod wav;
 
 pub use event::{Event, UnknownName};
 pub use recipe::{Layer, Recipe, Wave};
 pub use sound::Sound;
 pub use theme::Theme;
+pub use wav::SoundError;
 
 /// Sample rate used unless you ask for another one.
 pub const SAMPLE_RATE: u32 = 48_000;
+
+/// Lowest and highest sample rates that a sound can have.
+const MIN_SAMPLE_RATE: u32 = 8_000;
+const MAX_SAMPLE_RATE: u32 = 192_000;
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
