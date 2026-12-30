@@ -238,3 +238,69 @@ fn combining_keeps_pitch_and_length_across_sample_rates() {
         assert!(cycles(converted.samples()).abs_diff(1000) <= 3);
     }
 }
+
+#[test]
+fn combined_sounds_stop_at_ten_minutes() {
+    let sound = Recipe::new()
+        .layer(Layer::new(Wave::Sine, 440.0))
+        .render_at(8_000);
+    let longest = sound.repeat(usize::MAX);
+    let seconds = longest.duration().as_secs_f64();
+    assert!((599.0..=600.0).contains(&seconds), "{seconds} s");
+    assert!(longest.then(&longest).pad(10_000.0).duration().as_secs() <= 600);
+    assert!(longest.mix(&longest).duration().as_secs() <= 600);
+    assert!(
+        Recipe::new()
+            .render()
+            .repeat(usize::MAX)
+            .samples()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_sound_cut_at_ten_seconds_does_not_pop() {
+    let layer = Layer::new(Wave::Sine, 440.0).hold(10_000.0).decay(10_000.0);
+    let sound = Recipe::new().layer(layer).render_at(8_000);
+    assert_eq!(sound.duration().as_secs(), 10);
+    assert!(sound.samples().last().unwrap().abs() < 0.001);
+}
+
+/// Random recipes, including NaN, infinities and extreme values.
+#[test]
+fn random_recipes_render_safely() {
+    let mut state = 0x2545_F491_u32;
+    let mut random = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state
+    };
+    for _ in 0..300 {
+        // Any bit pattern a quarter of the time, otherwise a plausible value.
+        let mut value = |max: f32| match random() % 4 {
+            0 => f32::from_bits(random()),
+            _ => random() as f32 / u32::MAX as f32 * max,
+        };
+        let mut recipe = Recipe::new();
+        for wave in [Wave::Sine, Wave::Triangle, Wave::Square, Wave::Noise] {
+            let layer = Layer::new(wave, value(24_000.0))
+                .glide(value(24_000.0))
+                .steps(value(20.0) as u32)
+                .pulse(value(200.0))
+                .ring(value(5.0), value(8.0))
+                .at(value(20.0).min(50.0))
+                .attack(value(10.0).min(50.0))
+                .hold(value(20.0).min(50.0))
+                .decay(value(20.0).min(50.0))
+                .gain(value(2.0));
+            recipe = recipe.layer(layer);
+        }
+        let recipe = recipe.level(value(1.0)).transpose(value(2_400.0));
+        let sound = recipe.render_at(value(96_000.0) as u32);
+        let combined = sound.pad(value(50.0).min(50.0)).then(&sound).mix(&sound);
+        for sample in sound.samples().iter().chain(combined.samples()) {
+            assert!(sample.abs() <= 1.0, "{sample} from {recipe:?}");
+        }
+    }
+}

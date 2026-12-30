@@ -2,7 +2,16 @@
 //!
 //! Plays through a program your system already has.
 
-use std::{env, error::Error, fs, io, path::Path, process::Command, thread, time::Duration};
+use std::{
+    env,
+    error::Error,
+    fs,
+    io::{self, Write},
+    path::Path,
+    process::Command,
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use earcon::{Event, Theme};
 
@@ -74,8 +83,14 @@ fn export(dir: &Path) -> Result<(), Box<dyn Error>> {
 }
 
 fn play(wav: &[u8]) -> io::Result<()> {
-    let path = env::temp_dir().join(format!("earcon-preview-{}.wav", std::process::id()));
-    fs::write(&path, wav)?;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos());
+    let name = format!("earcon-preview-{}-{nanos}.wav", std::process::id());
+    let path = env::temp_dir().join(name);
+    // The temp folder may be shared: never write to a file or link that is
+    // already there.
+    fs::File::create_new(&path)?.write_all(wav)?;
     let result = play_file(&path);
     fs::remove_file(&path)?;
     result
@@ -85,7 +100,8 @@ fn play_file(path: &Path) -> io::Result<()> {
     if cfg!(windows) {
         let script = format!(
             "(New-Object Media.SoundPlayer '{}').PlaySync()",
-            path.display()
+            // A quote is escaped in PowerShell by doubling it.
+            path.display().to_string().replace('\'', "''")
         );
         return check(
             Command::new("powershell")

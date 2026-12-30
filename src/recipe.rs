@@ -171,6 +171,12 @@ impl Recipe {
 
     /// Renders at a given sample rate, clamped to 8,000-192,000 Hz.
     /// Sounds are capped at 10 seconds.
+    ///
+    /// Tones close to or above half the sample rate are left out. Below
+    /// 11,025 Hz this silences some sounds of [`Theme::hud`](crate::Theme::hud).
+    ///
+    /// Rendering takes longer with more and longer layers, and allocates
+    /// memory. Render ahead of time, not inside a real-time audio callback.
     pub fn render_at(&self, sample_rate: u32) -> Sound {
         synth::render(self, sample_rate.clamp(8_000, 192_000))
     }

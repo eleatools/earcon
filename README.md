@@ -31,7 +31,7 @@ let mono = NonZero::new(1).unwrap();
 device.mixer().add(SamplesBuffer::new(mono, rate, sound.samples()));
 ```
 
-Rendering the same event always gives the same samples, so an app can render its sounds once and reuse them.
+On a given machine and build, an event always renders to the same samples. Render the sounds an app needs once and reuse them, and do it outside any real-time audio callback.
 
 ## Themes
 

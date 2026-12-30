@@ -2,6 +2,10 @@ use std::{borrow::Cow, time::Duration};
 
 use crate::synth::{MAX_SECONDS, finite};
 
+/// Longest sound, in seconds, that combining can make. It bounds memory use and
+/// keeps WAV files far below the format's 4 GB limit.
+const MAX_COMBINED_SECONDS: usize = 600;
+
 /// Rendered mono audio.
 ///
 /// Sounds can be combined, whichever event or theme they come from:
@@ -18,7 +22,7 @@ use crate::synth::{MAX_SECONDS, finite};
 /// ```
 ///
 /// When two sounds have different sample rates, the result has the rate of the
-/// first one.
+/// first one. Combined sounds are cut off at 10 minutes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sound {
     pub(crate) samples: Vec<f32>,
@@ -44,8 +48,9 @@ impl Sound {
     /// This sound followed by another.
     #[must_use]
     pub fn then(&self, next: &Sound) -> Sound {
-        let mut samples = self.samples.clone();
-        samples.extend_from_slice(&next.resampled(self.sample_rate));
+        let next = next.resampled(self.sample_rate);
+        let room = self.max_len().saturating_sub(self.samples.len());
+        let samples = [&self.samples, &next[..next.len().min(room)]].concat();
         Sound { samples, ..*self }
     }
 
@@ -67,10 +72,12 @@ impl Sound {
     }
 
     /// This sound played `count` times in a row. Zero gives an empty sound.
+    /// Repeats that would pass 10 minutes are left out.
     #[must_use]
     pub fn repeat(&self, count: usize) -> Sound {
+        let most = self.max_len() / self.samples.len().max(1);
         Sound {
-            samples: self.samples.repeat(count),
+            samples: self.samples.repeat(count.min(most)),
             ..*self
         }
     }
@@ -83,8 +90,12 @@ impl Sound {
         let seconds = finite(ms / 1000.0, 0.0, MAX_SECONDS);
         let mut samples = self.samples.clone();
         let silence = (seconds * self.sample_rate as f32).round() as usize;
-        samples.resize(samples.len() + silence, 0.0);
+        samples.resize((samples.len() + silence).min(self.max_len()), 0.0);
         Sound { samples, ..*self }
+    }
+
+    fn max_len(&self) -> usize {
+        MAX_COMBINED_SECONDS * self.sample_rate as usize
     }
 
     /// The samples at another rate, by linear interpolation.

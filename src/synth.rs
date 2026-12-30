@@ -4,7 +4,10 @@ use std::f32::consts::TAU;
 
 use crate::{Layer, Recipe, Sound, Wave};
 
+/// Longest sound that a recipe can make.
 pub(crate) const MAX_SECONDS: f32 = 10.0;
+/// Fade-out, in seconds, of a sound cut off at the longest length.
+const CUT_FADE: f32 = 0.005;
 /// Highest frequency a layer can ask for, about the limit of hearing.
 const MAX_FREQ: f32 = 20_000.0;
 /// Shortest fade-in, in milliseconds. Anything shorter is an audible pop.
@@ -35,6 +38,9 @@ pub(crate) fn render(recipe: &Recipe, sample_rate: u32) -> Sound {
 
     for (index, layer) in layers.iter().enumerate() {
         add_layer(&mut samples, layer, rate, index as u32);
+    }
+    if seconds > MAX_SECONDS {
+        fade_out(&mut samples, (CUT_FADE * rate) as usize);
     }
     normalize(&mut samples, rate, finite(recipe.level, 0.0, 1.0));
     Sound {
@@ -84,15 +90,25 @@ fn add_layer(samples: &mut [f32], layer: &Layer, rate: f32, seed: u32) {
     let mut ring_phase = 0.0_f32;
     let (ring_ratio, ring_depth) = layer.ring;
     let mut noise = Noise::new(seed);
+    let glides = layer.freq != layer.freq_end;
+    let rings = ring_ratio > 0.0 && ring_depth > 0.0;
 
     for (i, out) in samples.iter_mut().skip(first).take(count).enumerate() {
-        let progress = staircase(i as f32 / count as f32, layer.steps);
-        let freq = layer.freq * (layer.freq_end / layer.freq).powf(progress);
+        let freq = if glides {
+            let progress = staircase(i as f32 / count as f32, layer.steps);
+            layer.freq * (layer.freq_end / layer.freq).powf(progress)
+        } else {
+            layer.freq
+        };
         let step = freq / rate;
-        // Limits the ring so that its overtones stay below Nyquist.
-        let headroom = (nyquist / freq - 1.0) / ring_ratio.max(0.001) - 1.0;
-        let bend = ring_depth.min(headroom.max(0.0)) * (ring_phase * TAU).sin() / TAU;
-        let bent = (phase + bend).rem_euclid(1.0);
+        let bent = if rings {
+            // Limits the ring so that its overtones stay below Nyquist.
+            let headroom = (nyquist / freq - 1.0) / ring_ratio.max(0.001) - 1.0;
+            let bend = ring_depth.min(headroom.max(0.0)) * (ring_phase * TAU).sin() / TAU;
+            (phase + bend).rem_euclid(1.0)
+        } else {
+            phase
+        };
         let value = match layer.wave {
             // Tones above the Nyquist limit would fold back as wrong notes.
             _ if freq >= nyquist * NYQUIST_MARGIN => 0.0,
@@ -145,14 +161,18 @@ fn smooth_edge(phase: f32, step: f32) -> f32 {
 }
 
 fn envelope(layer: &Layer, ms: f32) -> f32 {
-    // Ratio of a 60 dB fade.
+    // Ratio of a 60 dB fade, and its natural logarithm.
     const FLOOR: f32 = 0.001;
+    const LN_FLOOR: f32 = -6.907_755_4;
     if ms < layer.attack {
         return ms / layer.attack;
     }
+    if ms <= layer.attack + layer.hold {
+        return 1.0;
+    }
     let fade = ((ms - layer.attack - layer.hold) / layer.decay).clamp(0.0, 1.0);
     // Shifted so that it ends at exactly zero.
-    (FLOOR.powf(fade) - FLOOR) / (1.0 - FLOOR)
+    ((fade * LN_FLOOR).exp() - FLOOR) / (1.0 - FLOOR)
 }
 
 /// White noise through a band-pass filter that can follow a glide.
@@ -160,6 +180,9 @@ struct Noise {
     state: u32,
     low: f32,
     band: f32,
+    /// Frequency that `tuning` was worked out for.
+    freq: f32,
+    tuning: f32,
 }
 
 impl Noise {
@@ -168,6 +191,8 @@ impl Noise {
             state: 0x9E37_79B9 ^ (seed + 1),
             low: 0.0,
             band: 0.0,
+            freq: 0.0,
+            tuning: 0.0,
         }
     }
 
@@ -179,7 +204,11 @@ impl Noise {
         let white = self.state as f32 / u32::MAX as f32 * 2.0 - 1.0;
 
         // State-variable filter, trapezoidal form: stable at any frequency.
-        let g = (std::f32::consts::PI * freq / rate).tan();
+        if freq != self.freq {
+            self.freq = freq;
+            self.tuning = (std::f32::consts::PI * freq / rate).tan();
+        }
+        let g = self.tuning;
         let a1 = 1.0 / (1.0 + g * (g + DAMPING));
         let high = white - self.low;
         let band = a1 * (self.band + g * high);
@@ -187,6 +216,12 @@ impl Noise {
         self.band = 2.0 * band - self.band;
         self.low = 2.0 * low - self.low;
         band
+    }
+}
+
+fn fade_out(samples: &mut [f32], count: usize) {
+    for (i, sample) in samples.iter_mut().rev().take(count).enumerate() {
+        *sample *= i as f32 / count as f32;
     }
 }
 
@@ -208,7 +243,7 @@ pub(crate) fn loudness(samples: &[f32], rate: f32) -> f32 {
     let window = (rate * LOUDNESS_WINDOW) as usize;
     let smoothing = 1.0 - (-TAU * LOUDNESS_HIGH_PASS / rate).exp();
     let (mut low, mut sum, mut max) = (0.0_f32, 0.0_f64, 0.0_f64);
-    let mut energy = Vec::with_capacity(samples.len());
+    let mut energy: Vec<f64> = Vec::with_capacity(samples.len());
     for (i, sample) in samples.iter().enumerate() {
         low += smoothing * (sample - low);
         energy.push(f64::from(sample - low).powi(2));
