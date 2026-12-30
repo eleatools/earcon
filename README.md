@@ -2,6 +2,10 @@
 
 Short notification and UI sounds for Rust apps, synthesized from code. No audio files and no dependencies.
 
+```sh
+cargo add earcon
+```
+
 Your app names an event, and a theme decides how it sounds.
 
 ```rust
