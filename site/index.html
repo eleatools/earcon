@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self'; media-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <title>earcon: UI sounds made from code</title>
   <meta name="description" content="Try earcon, a Rust library of short notification and UI sounds synthesized from code. No audio files and no dependencies.">
@@ -114,7 +114,69 @@
       <p><button type="button" id="copy-code">Copy code</button></p>
       <p>earcon makes the samples, and your app plays them with any audio library. The <a href="https://github.com/eleatools/earcon#play-sounds">README</a> has an example with rodio.</p>
     </section>
+
+    <section aria-labelledby="own-title">
+      <h2 id="own-title">Use your own sound</h2>
+      <p>Trim a recording, match its loudness to the theme and mix events into it. The file stays on your device: nothing is uploaded.</p>
+
+      <div id="drop" class="drop">
+        <input type="file" id="file" accept="audio/*" class="hidden-input">
+        <label for="file" class="button">Choose an audio file</label>
+        <span>or drop one here. Up to 30 seconds and 5 MB.</span>
+      </div>
+      <p id="file-status" role="status"></p>
+
+      <div id="editor" class="editor" hidden>
+        <canvas id="wave" height="120" aria-hidden="true"></canvas>
+        <div class="adjust">
+          <label for="trim-start">Start</label>
+          <input id="trim-start" type="range" min="0" step="0.01" value="0">
+          <output id="trim-start-value" for="trim-start"></output>
+          <label for="trim-end">End</label>
+          <input id="trim-end" type="range" min="0" step="0.01" value="0">
+          <output id="trim-end-value" for="trim-end"></output>
+          <label for="own-level">Loudness</label>
+          <input id="own-level" type="range" min="0.1" max="1" step="0.05" value="0.8">
+          <output id="own-level-value" for="own-level"></output>
+        </div>
+        <h3>Events in the mix</h3>
+        <div id="layers"></div>
+        <p id="no-layers">None yet: you hear only your file.</p>
+        <p><button type="button" id="add-layer">Add an event</button></p>
+        <div class="toolbar">
+          <button type="button" id="own-play" class="primary">Play the result</button>
+          <button type="button" id="own-original">Play the original</button>
+          <span class="spacer"></span>
+          <button type="button" id="own-remove">Remove the file</button>
+        </div>
+        <p id="own-size"></p>
+        <h3>Make this mix in code</h3>
+        <p id="file-help"></p>
+        <p id="convert-row"><button type="button" id="convert">Save it as WAV</button></p>
+        <pre tabindex="0" aria-label="Rust code for your sound"><code id="own-snippet"></code></pre>
+        <p><button type="button" id="own-copy">Copy code</button></p>
+        <h3>Or keep the finished mix</h3>
+        <p>Optional: one WAV file with everything in it, for use without this code.</p>
+        <p><button type="button" id="own-download">Download the mix</button></p>
+      </div>
+      <p>Only use recordings you have the right to use.</p>
+    </section>
   </main>
+
+  <template id="layer">
+    <div class="layer" role="group">
+      <label>Event <select data-field="event"></select></label>
+      <label>Plays <select data-field="place">
+        <option value="0">during your file</option>
+        <option value="1">after it</option>
+        <option value="2">before it</option>
+      </select></label>
+      <label><span data-offset-label></span> <input data-field="offset" type="number" min="0" max="30" step="0.1" value="0"> s</label>
+      <label>Times <input data-field="times" type="number" min="1" max="20" step="1" value="1"></label>
+      <label data-gap>Gap between <input data-field="gap" type="number" min="0" max="5" step="0.1" value="0.5"> s</label>
+      <button type="button">Remove</button>
+    </div>
+  </template>
 
   <dialog id="confirm" aria-labelledby="confirm-title">
     <h3 id="confirm-title">Delete this file?</h3>

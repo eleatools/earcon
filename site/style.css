@@ -112,3 +112,22 @@ dialog p { margin: 0 0 1.25rem; }
   .adjust output { grid-column: 2; margin-top: -.6rem; }
   legend { position: absolute; clip-path: inset(50%); }
 }
+
+.hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.button { display: inline-flex; align-items: center; min-height: 2.6rem; padding: .45rem .85rem; border-radius: .45rem; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+.button:hover { filter: brightness(1.1); }
+.hidden-input:focus-visible + .button { outline: 3px solid var(--accent); outline-offset: 2px; }
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: 1.25rem; margin-bottom: .75rem; border: 2px dashed var(--edge); border-radius: .8rem; }
+.drop.over { border-color: var(--accent); background: var(--tint); }
+#file-status { min-height: 1.55em; }
+.editor { background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; padding: 1rem; margin-bottom: 1rem; }
+.editor pre { background: var(--page); }
+.editor > p:last-child { margin-bottom: 0; }
+canvas { display: block; width: 100%; height: 7.5rem; margin-bottom: 1rem; border-radius: .45rem; background: var(--page); }
+.layer { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.1rem; padding-block: .75rem; border-top: 1px solid var(--line); }
+.layer label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.layer button { margin-left: auto; }
+input[type="number"] { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: .45rem; padding: .4rem .5rem; min-height: 2.6rem; width: 5rem; }
+#no-layers { color: var(--quiet); }
+select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: .45rem; padding: .4rem .5rem; min-height: 2.6rem; max-width: 100%; }
+#own-size { color: var(--quiet); margin: .75rem 0 1rem; font-variant-numeric: tabular-nums; }
