@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>earcon: UI sounds made from code</title>
+  <meta name="description" content="Try earcon, a Rust library of short notification and UI sounds synthesized from code. No audio files and no dependencies.">
+  <link rel="canonical" href="https://eleatools.github.io/earcon/">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="intro">
+    <nav aria-label="Project links">
+      <a href="https://github.com/eleatools/earcon">GitHub</a>
+      <a href="https://docs.rs/earcon">Docs</a>
+      <a href="https://crates.io/crates/earcon">crates.io</a>
+      <a href="https://github.com/eleatools/earcon/blob/main/CHANGELOG.md">Changelog</a>
+    </nav>
+    <h1>earcon</h1>
+    <p class="lead">Short UI and notification sounds for Rust apps, made from code. No audio files and no dependencies.</p>
+    <p class="install"><code>cargo add earcon</code> <button type="button" data-copy="cargo add earcon">Copy</button></p>
+  </header>
+
+  <div class="controls">
+    <div class="controls-inner">
+      <fieldset id="themes">
+        <legend>Theme</legend>
+      </fieldset>
+      <label class="volume">Volume <input id="volume" type="range" min="0" max="100" value="70"></label>
+    </div>
+  </div>
+
+  <main>
+    <p id="problem" class="problem" role="alert" hidden></p>
+    <noscript><p class="problem">This page needs JavaScript to play sounds.</p></noscript>
+
+    <section aria-labelledby="demo-title">
+      <h2 id="demo-title">Hear it in an app</h2>
+      <p>A pretend file-sharing app. Use it as you would a real one, then switch the theme and try again.</p>
+
+      <div class="app">
+        <div class="toolbar">
+          <button type="button" id="upload" class="primary">Upload a file</button>
+          <button type="button" id="upload-broken">Upload a damaged file</button>
+          <span class="spacer"></span>
+          <button type="button" id="share">Share</button>
+          <button type="button" id="link">Copy link</button>
+          <button type="button" id="delete">Delete</button>
+        </div>
+
+        <ul id="files" class="files" aria-label="Files"></ul>
+
+        <div id="transfer" class="transfer" hidden>
+          <label for="progress" id="transfer-name"></label>
+          <progress id="progress" max="100" value="0"></progress>
+          <button type="button" id="cancel">Cancel</button>
+        </div>
+
+        <div class="storage">
+          <label for="storage">Storage</label>
+          <meter id="storage" min="0" max="100" high="80" optimum="0" value="0"></meter>
+          <span id="storage-text"></span>
+          <button type="button" id="storage-info">What counts?</button>
+        </div>
+
+        <button type="button" id="settings-button" aria-expanded="false" aria-controls="settings">Settings</button>
+        <div id="settings" class="settings" hidden>
+          <label><input type="checkbox" role="switch" id="online" checked> Online</label>
+          <label><input type="checkbox" role="switch" id="keep"> Keep copies on this device</label>
+          <button type="button" id="remind">Remind me in 3 seconds</button>
+        </div>
+
+        <div class="outcome">
+          <p id="status" role="status">Select a file to share or delete it.</p>
+          <p class="heard">Last sound: <code id="heard">none yet</code></p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="adjust-title">
+      <h2 id="adjust-title">Make it yours</h2>
+      <p>These change every sound together, so they keep matching. The app above uses them too.</p>
+      <div class="adjust">
+        <label for="pitch">Pitch</label>
+        <input id="pitch" type="range" min="-12" max="12" step="1" value="0">
+        <output id="pitch-value" for="pitch"></output>
+        <label for="length">Length</label>
+        <input id="length" type="range" min="0.5" max="2" step="0.05" value="1">
+        <output id="length-value" for="length"></output>
+        <label for="brightness">Brightness</label>
+        <input id="brightness" type="range" min="-1" max="1" step="0.1" value="0">
+        <output id="brightness-value" for="brightness"></output>
+      </div>
+      <p><button type="button" id="reset">Reset</button></p>
+    </section>
+
+    <section aria-labelledby="events-title">
+      <h2 id="events-title">Every event</h2>
+      <div id="events"></div>
+    </section>
+
+    <section aria-labelledby="code-title" class="code">
+      <h2 id="code-title">The code for the last sound</h2>
+      <p class="last">
+        <span>Last played: <code id="last">nothing yet</code></span>
+        <button type="button" id="compare">Play it in every theme</button>
+      </p>
+      <pre tabindex="0" aria-label="Rust code"><code id="snippet"></code></pre>
+      <p><button type="button" id="copy-code">Copy code</button></p>
+      <p>earcon makes the samples, and your app plays them with any audio library. The <a href="https://github.com/eleatools/earcon#play-sounds">README</a> has an example with rodio.</p>
+    </section>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h3 id="confirm-title">Delete this file?</h3>
+    <p>It will be removed for everyone it was shared with.</p>
+    <div class="dialog-actions">
+      <button type="button" id="confirm-no" autofocus>Keep it</button>
+      <button type="button" id="confirm-yes" class="danger">Delete</button>
+    </div>
+  </dialog>
+</body>
+</html>

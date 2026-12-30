@@ -4,6 +4,8 @@
 
 Short notification and UI sounds for Rust apps, synthesized from code. No audio files and no dependencies.
 
+**[Hear every sound in your browser](https://eleatools.github.io/earcon/)**
+
 ```sh
 cargo add earcon
 ```
@@ -119,6 +121,13 @@ cargo run --example preview soft            # every sound in one theme
 cargo run --example preview all success     # one event in every theme
 cargo run --example preview -- --export wav # write WAV files
 ```
+
+## More
+
+- [Preview page](https://eleatools.github.io/earcon/): try the sounds in a small app, adjust them and copy the code
+- [Documentation](https://docs.rs/earcon)
+- [Changelog](https://github.com/eleatools/earcon/blob/main/CHANGELOG.md)
+- [Security policy](https://github.com/eleatools/earcon/blob/main/SECURITY.md)
 
 ## License
 

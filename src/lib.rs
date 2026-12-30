@@ -1,6 +1,7 @@
 //! Short notification and UI sounds, synthesized from code.
 //!
-//! Your app names an [`Event`]; a [`Theme`] decides how it sounds.
+//! Your app names an [`Event`]; a [`Theme`] decides how it sounds. Hear them all
+//! on the [preview page](https://eleatools.github.io/earcon/).
 //!
 //! ```
 //! use earcon::{Event, Theme};
