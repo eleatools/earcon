@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-30
 
 - `transpose`, `stretch` and `brighten` on `Theme`, to adjust all its sounds together
 - `stretch` and `brighten` on `Recipe`
+- A [preview page](https://eleatools.github.io/earcon/) to hear and adjust the sounds in the browser
 
 ## 0.1.0 - 2026-12-30
 
