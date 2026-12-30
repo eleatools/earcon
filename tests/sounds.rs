@@ -215,6 +215,56 @@ fn mix_adds_sounds_without_clipping() {
 }
 
 #[test]
+fn mix_at_starts_the_other_sound_later() {
+    let theme = Theme::soft();
+    let (a, b) = (theme.render(Event::Info), theme.render(Event::Click));
+    let start = a.samples().len() / 2;
+    let ms = start as f32 / a.sample_rate() as f32 * 1000.0;
+    let mixed = a.mix_at(&b, ms);
+    assert_eq!(mixed.samples()[..start], a.samples()[..start]);
+    assert_eq!(
+        mixed.samples()[start + 100],
+        a.samples()[start + 100] + b.samples()[100]
+    );
+
+    // Starting after the end leaves silence in between.
+    let gap = a.mix_at(&b, a.duration().as_secs_f32() * 1000.0 + 50.0);
+    assert_eq!(gap, a.pad(50.0).then(&b));
+
+    for bad in [-5.0, f32::NAN] {
+        assert_eq!(a.mix_at(&b, bad), a.mix(&b));
+    }
+    for huge in [f32::MAX, f32::INFINITY, 599_990.0] {
+        assert!(a.mix_at(&b, huge).duration().as_secs() <= 600);
+    }
+}
+
+#[test]
+fn trim_keeps_the_part_in_between() {
+    let sound = Theme::soft().render(Event::Complete);
+    let all = sound.samples();
+    assert_eq!(sound.trim(0.0, f32::INFINITY), sound);
+    assert_eq!(sound.trim(f32::NAN, f32::INFINITY), sound);
+
+    // 48 samples per millisecond, faded only where something was cut off.
+    let middle = sound.trim(50.0, 150.0);
+    assert_eq!(middle.samples().len(), 4800);
+    assert_eq!(middle.samples()[2400], all[2400 + 2400]);
+    assert_eq!(middle.samples()[0], 0.0);
+    assert_eq!(middle.samples()[4799], 0.0);
+    let start = sound.trim(0.0, 100.0);
+    assert_eq!(start.samples()[..4000], all[..4000]);
+    let end = sound.trim(100.0, f32::INFINITY);
+    assert_eq!(end.samples()[200..], all[5000..]);
+
+    for (from, to) in [(200.0, 100.0), (1e9, 2e9), (0.0, -1.0), (0.0, f32::NAN)] {
+        assert!(sound.trim(from, to).samples().is_empty());
+    }
+    let tiny = sound.trim(50.0, 51.0);
+    assert_eq!(tiny.samples().len(), 48);
+}
+
+#[test]
 fn repeat_and_pad_control_length() {
     let sound = Theme::retro().render(Event::Click);
     let padded = sound.pad(100.0);

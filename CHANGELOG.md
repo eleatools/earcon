@@ -4,6 +4,8 @@
 
 - `Sound::from_wav` and `Sound::from_samples`, to combine your own audio with other sounds
 - `Sound::level`, to match its loudness to theirs
+- `Sound::trim`, to keep a part of a sound
+- `Sound::mix_at`, to start one sound partway through another
 
 ## 0.2.0 - 2026-12-30
 

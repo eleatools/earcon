@@ -108,15 +108,17 @@ let success = Theme::soft().render(Event::Success);
 
 let sequence = start.pad(80.0).then(&success);
 let together = start.mix(&success);
+let overlapping = start.mix_at(&success, 100.0); // starts 100 ms in
 let three_times = success.pad(100.0).repeat(3);
 ```
 
-Your own audio can join in too, from a WAV file or from samples. `level` makes it about as loud as the other sounds:
+Your own audio can join in too, from a WAV file or from samples. `trim` keeps a part of it, in milliseconds, and `level` makes it about as loud as the other sounds:
 
 ```rust,ignore
 use earcon::{Event, Sound, Theme};
 
-let chime = Sound::from_wav(include_bytes!("chime.wav"))?.level(0.8);
+let chime = Sound::from_wav(include_bytes!("chime.wav"))?;
+let chime = chime.trim(200.0, 900.0).level(0.8);
 let sound = chime.then(&Theme::soft().render(Event::Success));
 ```
 
