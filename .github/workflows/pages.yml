@@ -31,6 +31,17 @@ jobs:
         run: |
           mkdir _site
           cp site/index.html site/style.css site/app.js site/icon.svg site/earcon.wasm _site/
+      # Browsers keep each file for a while. A new address for every version
+      # stops them from combining a new page with an old script or style.
+      - name: Add the version to the addresses of the files
+        run: |
+          stamp() {
+            grep -qF "\"$2\"" "$1" || { echo "::error::$1 does not load $2"; exit 1; }
+            sed -i "s/\"$2\"/\"$2?v=$GITHUB_SHA\"/" "$1"
+          }
+          stamp _site/index.html style.css
+          stamp _site/index.html app.js
+          stamp _site/app.js earcon.wasm
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
 
   deploy:
