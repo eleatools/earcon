@@ -22,11 +22,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install stable --profile minimal
-      - name: The tag, Cargo.toml and the changelog name one version, which is on main
+      - name: The tag, Cargo.toml, changelog, README and preview page name one version, which is on main
         run: |
           version=$(cargo +stable metadata --no-deps --locked --format-version 1 | jq -r '.packages[0].version')
           [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag is $GITHUB_REF_NAME and Cargo.toml says $version"; exit 1; }
           grep -qF "## $version - 20" CHANGELOG.md || { echo "::error::The changelog has no dated $version"; exit 1; }
+          for file in README.md site/index.html; do
+            grep -qF "earcon = \"${version%.*}\"" "$file" || { echo "::error::$file does not show version ${version%.*}"; exit 1; }
+          done
           git merge-base --is-ancestor HEAD origin/main || { echo "::error::The tag is not on main"; exit 1; }
       - run: cargo +stable test --locked
       - run: cargo +stable publish --locked --dry-run

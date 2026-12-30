@@ -10,6 +10,13 @@ Short notification and UI sounds for Rust apps, synthesized from code. No audio 
 cargo add earcon
 ```
 
+Or add it to `Cargo.toml` yourself:
+
+```toml
+[dependencies]
+earcon = "0.2"
+```
+
 Your app names an event, and a theme decides how it sounds.
 
 ```rust
